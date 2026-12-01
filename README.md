@@ -4,6 +4,12 @@
 
 - [Node.js](https://nodejs.org) w wersji 20 lub nowszej
 
+## Konfiguracja
+
+```bash
+cp .env.example .env
+```
+
 ## Uruchomienie aplikacji
 
 ```bash

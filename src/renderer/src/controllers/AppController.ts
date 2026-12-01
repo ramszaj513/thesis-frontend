@@ -349,9 +349,26 @@ export class AppController {
   }
 
   private applyBackendStatus(status: BackendStatus): void {
-    const wasRunning = this.store.get().backend.state === "running";
+    const previous = this.store.get().backend.state;
     this.store.update({ backend: status });
-    if (status.state === "running" && !wasRunning) void this.refreshDevices();
+    if (status.state === "running" && previous !== "running") void this.refreshDevices();
+
+    const isDown = status.state === "exited" || status.state === "failed";
+    if (isDown && previous !== status.state) {
+      this.store.update((s) => ({
+        session: {
+          ...s.session,
+          state: s.score ? "ready" : "noScore",
+          sessionId: null,
+          trackingStartedAtMs: null,
+        },
+      }));
+      const what =
+        status.state === "failed"
+          ? "The analysis backend could not be started"
+          : "The analysis backend stopped unexpectedly";
+      this.showError(`${what}: ${status.message ?? "unknown error"} Restart the application.`);
+    }
   }
 
   private showError(message: string): void {

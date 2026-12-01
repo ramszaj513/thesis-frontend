@@ -13,7 +13,7 @@ function readyState(): AppState {
       partId: 'P1',
       musicXml: '',
       warnings: [],
-      events: [0, 1, 2].map((i) => ({ index: i, pitches: [60], onsetQ: i, measureIndex: 0, offsetInMeasureQ: i, noteRefs: [] })),
+      events: [0, 1, 2].map((i) => ({ index: i, pitches: [60], onsetQ: i, measureIndex: 0, offsetInMeasureQ: i })),
     },
     scoreView: 'ready',
     session: { ...state.session, state: 'ready' },

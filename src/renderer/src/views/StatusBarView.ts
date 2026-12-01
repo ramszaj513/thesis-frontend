@@ -79,8 +79,14 @@ export class StatusBarView {
   }
 
   private render(state: AppState): void {
-    setText(this.stateLabel, STATE_LABELS[state.session.state]);
-    this.stateIndicator.dataset['state'] = state.session.state;
+    const backendState = state.backend.state;
+    if (backendState === 'running') {
+      setText(this.stateLabel, STATE_LABELS[state.session.state]);
+      this.stateIndicator.dataset['state'] = state.session.state;
+    } else {
+      setText(this.stateLabel, backendState === 'starting' ? 'Starting backend…' : 'Backend offline');
+      this.stateIndicator.dataset['state'] = backendState === 'starting' ? 'preparing' : 'noScore';
+    }
 
     const event = state.position ? state.score?.events[state.position.eventIndex] : undefined;
     const uncertain = state.position?.status === 'uncertain';

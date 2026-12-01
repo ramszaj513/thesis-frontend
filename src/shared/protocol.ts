@@ -2,15 +2,6 @@ export type SessionStateName = 'noScore' | 'ready' | 'preparing' | 'tracking' | 
 
 export type TrackingStatus = 'waiting' | 'tracking' | 'uncertain';
 
-export interface NoteRef {
-  partId: string;
-  voice: number;
-  staff: number;
-// MIDI number
-  pitch: number;
-  chordIndex: number;
-}
-
 export interface ScoreEvent {
   index: number;
   pitches: number[];
@@ -20,7 +11,6 @@ export interface ScoreEvent {
   measureIndex: number;
 // Quarter notes from the start of the measure.
   offsetInMeasureQ: number;
-  noteRefs: NoteRef[];
 }
 
 export interface Range {
@@ -103,11 +93,22 @@ export const BACKEND_METHODS: readonly BackendMethodName[] = [
   'session.getState',
 ];
 
-export type BackendErrorCode =
-  | 'unknownMethod'
-  | 'invalidParams'
-  | 'internal'
-  | 'scoreLoadFailed'
-  | 'invalidState'
-  | 'staleScore'
-  | 'audioSourceError';
+export const PROTOCOL_VERSION = 1;
+
+export interface SystemMethods {
+  'system.hello': { params: { protocolVersion: number }; result: { protocolVersion: number; backendVersion: string } };
+  'system.shutdown': { params: Record<string, never>; result: Record<string, never> };
+}
+
+export const BACKEND_ERROR_CODES = [
+  'unknownMethod',
+  'invalidParams',
+  'internal',
+  'scoreLoadFailed',
+  'invalidState',
+  'staleScore',
+  'audioSourceError',
+  'backendUnavailable',
+] as const;
+
+export type BackendErrorCode = (typeof BACKEND_ERROR_CODES)[number];

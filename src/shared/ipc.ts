@@ -18,8 +18,10 @@ export const IpcChannel = {
 } as const;
 
 export interface BackendStatus {
-  state: 'starting' | 'running';
+  state: 'starting' | 'running' | 'exited' | 'failed';
   name: string;
+  backendVersion?: string;
+  message?: string;
 }
 
 export type BackendEvent =

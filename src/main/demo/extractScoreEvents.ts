@@ -1,4 +1,4 @@
-import type { NoteRef, ScoreEvent } from '../../shared/protocol';
+import type { ScoreEvent } from '../../shared/protocol';
 
 const TICKS_PER_QUARTER = 960;
 const STEP_SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -16,7 +16,7 @@ export function extractScoreEvents(musicXml: string): ExtractedScore {
   if (!part) throw new Error('The score does not contain any part.');
   const partId = part[1]!;
 
-  const notesByTick = new Map<number, { measureIndex: number; offsetTicks: number; refs: NoteRef[] }>();
+  const notesByTick = new Map<number, { measureIndex: number; offsetTicks: number; pitches: Set<number> }>();
   let divisions = 1;
   let measureStart = 0;
 
@@ -25,7 +25,6 @@ export function extractScoreEvents(musicXml: string): ExtractedScore {
     let position = 0;
     let measureLength = 0;
     let lastOnset = 0;
-    let chordIndex = 0;
 
     for (const element of measure[1]!.matchAll(/<(note|backup|forward|attributes)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
       const [, tag, body = ''] = element;
@@ -41,7 +40,6 @@ export function extractScoreEvents(musicXml: string): ExtractedScore {
       } else if (!/<grace\b/.test(body)) {
         const isChordNote = /<chord\s*\/?>/.test(body);
         const onset = isChordNote ? lastOnset : position;
-        chordIndex = isChordNote ? chordIndex + 1 : 0;
         if (!isChordNote) {
           lastOnset = position;
           position += duration;
@@ -52,14 +50,8 @@ export function extractScoreEvents(musicXml: string): ExtractedScore {
         const skip = pitch === null || /<rest\b/.test(body) || /<cue\b/.test(body) || /<tie\s+type="stop"/.test(body);
         if (!skip) {
           const tick = measureStart + onset;
-          const entry = notesByTick.get(tick) ?? { measureIndex, offsetTicks: onset, refs: [] };
-          entry.refs.push({
-            partId,
-            voice: Number(text(body, 'voice')) || 1,
-            staff: Number(text(body, 'staff')) || 1,
-            pitch: pitch!,
-            chordIndex,
-          });
+          const entry = notesByTick.get(tick) ?? { measureIndex, offsetTicks: onset, pitches: new Set<number>() };
+          entry.pitches.add(pitch!);
           notesByTick.set(tick, entry);
         }
       }
@@ -71,11 +63,10 @@ export function extractScoreEvents(musicXml: string): ExtractedScore {
     .sort(([a], [b]) => a - b)
     .map(([tick, entry], index) => ({
       index,
-      pitches: [...new Set(entry.refs.map((ref) => ref.pitch))].sort((a, b) => a - b),
+      pitches: [...entry.pitches].sort((a, b) => a - b),
       onsetQ: tick / TICKS_PER_QUARTER,
       measureIndex: entry.measureIndex,
       offsetInMeasureQ: entry.offsetTicks / TICKS_PER_QUARTER,
-      noteRefs: entry.refs,
     }));
 
   if (events.length === 0) throw new Error('The score does not contain any playable notes.');
