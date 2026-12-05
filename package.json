@@ -17,7 +17,8 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web && npm run typecheck:test",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "electron-vite build && playwright test"
+    "test:e2e": "electron-vite build && playwright test",
+    "test:all": "npm test && npm run test:e2e"
   },
   "dependencies": {
     "opensheetmusicdisplay": "^1.9.0"
