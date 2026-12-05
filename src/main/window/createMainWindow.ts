@@ -1,5 +1,6 @@
 import { BrowserWindow, shell } from "electron";
 import { join } from "node:path";
+import { attachScoreView } from "./attachScoreView";
 
 export function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -26,6 +27,8 @@ export function createMainWindow(): BrowserWindow {
   });
 
   window.webContents.on("will-navigate", (event) => event.preventDefault());
+
+  attachScoreView(window);
 
   const devServerUrl = process.env["ELECTRON_RENDERER_URL"];
   if (devServerUrl) {

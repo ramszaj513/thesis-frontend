@@ -15,7 +15,17 @@ export const IpcChannel = {
   BackendEvent: 'backend:event',
   DialogOpenScore: 'dialog:open-score',
   DialogOpenWav: 'dialog:open-wav',
+  ScoreViewLayout: 'score-view:layout',
+  ScoreViewPort: 'score-view:port',
 } as const;
+
+export interface ScoreViewLayout {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  visible: boolean;
+}
 
 export interface BackendStatus {
   state: 'starting' | 'running' | 'exited' | 'failed';
@@ -51,6 +61,9 @@ export interface WindowApi {
   dialogs: {
     openScoreFile(): Promise<string | null>;
     openWavFile(): Promise<string | null>;
+  };
+  scoreView: {
+    setLayout(layout: ScoreViewLayout): void;
   };
   backend: {
     getStatus(): Promise<BackendStatus>;

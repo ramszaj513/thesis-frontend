@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import { IpcChannel, type BackendEvent, type WindowApi } from "../shared/ipc";
 
+declare const window: { postMessage(message: unknown, targetOrigin: string, transfer?: unknown[]): void };
+
 function invokeBackend(method: string, params: unknown = {}) {
   return ipcRenderer.invoke(IpcChannel.BackendInvoke, method, params);
 }
@@ -21,6 +23,9 @@ const api: WindowApi = {
     openScoreFile: () => ipcRenderer.invoke(IpcChannel.DialogOpenScore),
     openWavFile: () => ipcRenderer.invoke(IpcChannel.DialogOpenWav),
   },
+  scoreView: {
+    setLayout: (layout) => ipcRenderer.send(IpcChannel.ScoreViewLayout, layout),
+  },
   backend: {
     getStatus: () => ipcRenderer.invoke(IpcChannel.BackendGetStatus),
     onEvent: (listener) => {
@@ -33,3 +38,7 @@ const api: WindowApi = {
 };
 
 contextBridge.exposeInMainWorld("api", api);
+
+ipcRenderer.on(IpcChannel.ScoreViewPort, (event) => {
+  window.postMessage(IpcChannel.ScoreViewPort, "*", event.ports);
+});

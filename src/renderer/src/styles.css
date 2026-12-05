@@ -409,21 +409,48 @@ body {
 
 .score-scroller {
   position: absolute;
-  inset: 0;
+  inset: 10px 16px 16px;
   overflow: auto;
-  padding: 10px 16px 16px;
+  scrollbar-gutter: stable;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.score-scroller.relayout-pending {
+  overflow-x: hidden;
 }
 
 .score-stage {
   position: relative;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
   min-height: 100%;
 }
 
 .score-osmd-host {
   position: relative;
+  transform-origin: 0 0;
+}
+
+.score-view-page {
+  height: 100%;
+}
+
+.score-stage.busy {
+  opacity: 0.55;
+}
+
+.score-busy {
+  position: absolute;
+  top: 20px;
+  right: 34px;
+  z-index: 2;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  opacity: 0.85;
+  pointer-events: none;
 }
 
 .score-stage.selectable {
@@ -433,6 +460,7 @@ body {
 .score-overlay {
   position: absolute;
   inset: 0;
+  transform-origin: 0 0;
   pointer-events: none;
 }
 
@@ -441,7 +469,7 @@ body {
   top: 0;
   left: 0;
   width: 14px;
-  margin-left: -4px;
+  margin-left: -7px;
   background: var(--cursor);
   border-radius: 3px;
   transition: transform 80ms linear;
@@ -457,7 +485,7 @@ body {
   top: 0;
   left: 0;
   width: 2px;
-  margin-left: -6px;
+  margin-left: -12px;
   pointer-events: auto;
   cursor: ew-resize;
   touch-action: none;
@@ -480,7 +508,7 @@ body {
 
 .range-marker-end {
   background: var(--stop);
-  margin-left: 14px;
+  margin-left: 10px;
 }
 
 .range-marker.dragging {

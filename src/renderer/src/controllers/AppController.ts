@@ -54,6 +54,9 @@ export class AppController {
         "app",
         `Imported ${result.fileName}: ${result.events.length} events (${result.scoreId})`,
       );
+      for (const warning of result.warnings) {
+        this.log("app", `Import warning: ${warning}`);
+      }
       this.store.update({
         score: {
           scoreId: result.scoreId,
@@ -74,10 +77,7 @@ export class AppController {
           lastStopReason: null,
         },
         busyMessage: "Rendering score…",
-        notice:
-          result.warnings.length > 0
-            ? { kind: "warning", message: result.warnings.join(" ") }
-            : null,
+        notice: null,
       });
     } catch (error) {
       this.store.update({ busyMessage: null });

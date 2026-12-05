@@ -81,8 +81,7 @@ export class RangeSelection {
   }
 
   private eventAt(event: MouseEvent): number | null {
-    const rect = this.adapter.stage.getBoundingClientRect();
-    return this.adapter.nearestEvent(event.clientX - rect.left, event.clientY - rect.top);
+    return this.adapter.eventAtClient(event.clientX, event.clientY);
   }
 
   private draw(): void {

@@ -1,4 +1,8 @@
-import { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
+import {
+  OpenSheetMusicDisplay,
+  SkyBottomLineBatchCalculatorBackendType,
+  type MusicSystem,
+} from "opensheetmusicdisplay";
 import { Emitter } from "../../../shared/Emitter";
 import type { ScoreEvent } from "../../../shared/protocol";
 
@@ -12,15 +16,7 @@ export interface RenderOutcome {
   unmappedEvents: number[];
 }
 
-interface OsmdIterator {
-  EndReached: boolean;
-  CurrentMeasureIndex: number;
-  CurrentSourceTimestamp: { RealValue: number };
-  CurrentRelativeInMeasureTimestamp?: { RealValue: number };
-}
-
 const TICKS_PER_QUARTER = 960;
-const MAX_CURSOR_STEPS = 200_000;
 
 export class ScoreViewAdapter {
   readonly stage: HTMLDivElement;
@@ -30,9 +26,10 @@ export class ScoreViewAdapter {
   private osmd: OpenSheetMusicDisplay | null = null;
   private events: readonly ScoreEvent[] = [];
   private boxes: (EventBox | undefined)[] = [];
-  private lastWidth = 0;
+  private renderedWidth = 0;
+  private previewScale = 1;
   private resizeTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly emitter = new Emitter<{ layoutChanged: void }>();
+  private readonly emitter = new Emitter<{ layoutChanged: void; busy: boolean }>();
 
   constructor(private readonly scrollContainer: HTMLElement) {
     this.stage = document.createElement("div");
@@ -44,11 +41,15 @@ export class ScoreViewAdapter {
     this.stage.append(this.osmdHost, this.overlay);
     scrollContainer.append(this.stage);
 
-    new ResizeObserver(() => this.scheduleRelayout()).observe(scrollContainer);
+    new ResizeObserver(() => this.onResize()).observe(scrollContainer);
   }
 
   onLayoutChanged(listener: () => void): () => void {
     return this.emitter.on("layoutChanged", listener);
+  }
+
+  onBusyChanged(listener: (busy: boolean) => void): () => void {
+    return this.emitter.on("busy", listener);
   }
 
   get hasScore(): boolean {
@@ -60,19 +61,30 @@ export class ScoreViewAdapter {
     events: readonly ScoreEvent[],
   ): Promise<RenderOutcome> {
     this.clear();
-    this.osmd = new OpenSheetMusicDisplay(this.osmdHost, {
+    const osmd = new OpenSheetMusicDisplay(this.osmdHost, {
       backend: "svg",
       autoResize: false,
       drawTitle: true,
       drawPartNames: false,
       followCursor: false,
+      preferredSkyBottomLineBatchCalculatorBackend:
+        SkyBottomLineBatchCalculatorBackendType.Plain,
     });
+    osmd.EngravingRules.AlwaysSetPreferredSkyBottomLineBackendAutomatically = false;
+    this.osmd = osmd;
     this.events = events;
-    await this.osmd.load(musicXml);
-    return this.renderAndMap();
+    await osmd.load(musicXml);
+    return this.whileBusy(() => {
+      if (this.osmd !== osmd) throw new Error("Score load was superseded");
+      return this.renderAndMap();
+    });
   }
 
   clear(): void {
+    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    this.resizeTimer = null;
+    this.setPreviewScale(1);
+    this.renderedWidth = 0;
     this.osmd?.clear();
     this.osmd = null;
     this.osmdHost.replaceChildren();
@@ -82,6 +94,14 @@ export class ScoreViewAdapter {
 
   boxOf(eventIndex: number): EventBox | undefined {
     return this.boxes[eventIndex];
+  }
+
+  eventAtClient(clientX: number, clientY: number): number | null {
+    const rect = this.stage.getBoundingClientRect();
+    return this.nearestEvent(
+      (clientX - rect.left) / this.previewScale,
+      (clientY - rect.top) / this.previewScale,
+    );
   }
 
   nearestEvent(x: number, y: number): number | null {
@@ -120,56 +140,97 @@ export class ScoreViewAdapter {
     }
   }
 
-  private scheduleRelayout(): void {
-    const width = this.scrollContainer.clientWidth;
-    if (!this.osmd || Math.abs(width - this.lastWidth) < 2) return;
+  private onResize(): void {
+    if (!this.osmd || this.renderedWidth === 0) return;
+    const width = this.stage.clientWidth;
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    this.resizeTimer = null;
+
+    if (Math.abs(width - this.renderedWidth) < 2) {
+      this.setPreviewScale(1);
+      return;
+    }
+    this.setPreviewScale(width / this.renderedWidth);
     this.resizeTimer = setTimeout(() => {
       this.resizeTimer = null;
-      if (!this.osmd) return;
+      this.relayout();
+    }, 250);
+  }
+
+  private async relayout(): Promise<void> {
+    const osmd = this.osmd;
+    if (!osmd) return;
+    await this.whileBusy(() => {
+      if (this.osmd !== osmd) return;
+      if (Math.abs(this.stage.clientWidth - this.renderedWidth) < 2) {
+        this.setPreviewScale(1);
+        return;
+      }
+      const anchor = this.captureScrollAnchor();
       try {
         this.renderAndMap();
       } catch (error) {
         console.error("Score re-layout failed", error);
+      } finally {
+        this.setPreviewScale(1);
       }
-    }, 200);
+      this.restoreScrollAnchor(anchor);
+    });
+  }
+
+  private async whileBusy<T>(work: () => T): Promise<T> {
+    this.stage.classList.add("busy");
+    this.emitter.emit("busy", true);
+    await nextPaint();
+    try {
+      return work();
+    } finally {
+      this.stage.classList.remove("busy");
+      this.emitter.emit("busy", false);
+    }
+  }
+
+  private setPreviewScale(scale: number): void {
+    this.previewScale = scale;
+    const transform = scale === 1 ? "" : `scale(${scale})`;
+    this.osmdHost.style.transform = transform;
+    this.overlay.style.transform = transform;
+    this.scrollContainer.classList.toggle("relayout-pending", scale !== 1);
+  }
+
+  private captureScrollAnchor(): { index: number; offset: number } | null {
+    const container = this.scrollContainer;
+    if (container.scrollTop <= 0) return null;
+    const stageTop = this.stage.offsetTop;
+    const visibleTop = (container.scrollTop - stageTop) / this.previewScale;
+    const index = this.boxes.findIndex(
+      (box) => box !== undefined && box.top + box.height > visibleTop,
+    );
+    const box = this.boxes[index];
+    if (!box) return null;
+    return {
+      index,
+      offset: box.top * this.previewScale + stageTop - container.scrollTop,
+    };
+  }
+
+  private restoreScrollAnchor(
+    anchor: { index: number; offset: number } | null,
+  ): void {
+    const box = anchor ? this.boxes[anchor.index] : undefined;
+    if (!anchor || !box) return;
+    this.scrollContainer.scrollTop = Math.max(
+      0,
+      box.top + this.stage.offsetTop - anchor.offset,
+    );
   }
 
   private renderAndMap(): RenderOutcome {
     const osmd = this.osmd!;
-    this.lastWidth = this.scrollContainer.clientWidth;
+    this.renderedWidth = this.stage.clientWidth;
     osmd.render();
 
-    const positions = new Map<string, EventBox>();
-    const cursor = osmd.cursor;
-    cursor.show();
-    cursor.reset();
-    const iterator = cursor.iterator as unknown as OsmdIterator;
-
-    for (
-      let step = 0;
-      !iterator.EndReached && step < MAX_CURSOR_STEPS;
-      step++
-    ) {
-      const measureIndex = iterator.CurrentMeasureIndex;
-      const offsetWhole =
-        iterator.CurrentRelativeInMeasureTimestamp?.RealValue ??
-        iterator.CurrentSourceTimestamp.RealValue -
-          (osmd.Sheet.SourceMeasures[measureIndex]?.AbsoluteTimestamp
-            .RealValue ?? 0);
-      const key = positionKey(measureIndex, offsetWhole * 4);
-
-      if (!positions.has(key)) {
-        const element = cursor.cursorElement;
-        positions.set(key, {
-          x: parseFloat(element.style.left) || 0,
-          top: parseFloat(element.style.top) || 0,
-          height: parseFloat(element.style.height) || element.clientHeight || 0,
-        });
-      }
-      cursor.next();
-    }
-    cursor.hide();
+    const positions = collectPositions(osmd);
 
     const unmappedEvents: number[] = [];
     this.boxes = this.events.map((event) => {
@@ -183,6 +244,53 @@ export class ScoreViewAdapter {
     this.emitter.emit("layoutChanged", undefined);
     return { unmappedEvents };
   }
+}
+
+function collectPositions(osmd: OpenSheetMusicDisplay): Map<string, EventBox> {
+  const unit = 10 * osmd.zoom;
+  const positions = new Map<string, EventBox>();
+
+  osmd.GraphicSheet.MeasureList.forEach((staves, measureIndex) => {
+    const xByKey = new Map<string, number>();
+    let system: MusicSystem | undefined;
+    for (const measure of staves) {
+      if (!measure?.ParentStaff.isVisible()) continue;
+      system ??= measure.ParentMusicSystem;
+      for (const entry of measure.staffEntries) {
+        const key = positionKey(
+          measureIndex,
+          entry.relInMeasureTimestamp.RealValue * 4,
+        );
+        const x = entry.PositionAndShape.AbsolutePosition.x;
+        const previous = xByKey.get(key);
+        if (previous === undefined || x < previous) xByKey.set(key, x);
+      }
+    }
+
+    const firstLine = system?.StaffLines[0];
+    const lastLine = system?.StaffLines[system.StaffLines.length - 1];
+    if (!system || !firstLine || !lastLine) return;
+    const systemY = system.PositionAndShape.AbsolutePosition.y;
+    const top = systemY + firstLine.PositionAndShape.RelativePosition.y;
+    const bottom =
+      systemY + lastLine.PositionAndShape.RelativePosition.y + lastLine.StaffHeight;
+
+    for (const [key, x] of xByKey) {
+      positions.set(key, {
+        x: x * unit,
+        top: top * unit,
+        height: (bottom - top) * unit,
+      });
+    }
+  });
+
+  return positions;
+}
+
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) =>
+    requestAnimationFrame(() => setTimeout(resolve, 0)),
+  );
 }
 
 function positionKey(measureIndex: number, offsetQuarters: number): string {
