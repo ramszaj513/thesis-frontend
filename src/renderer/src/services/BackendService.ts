@@ -1,4 +1,4 @@
-import type { BackendEvent, BackendStatus, IpcResult, WindowApi } from '../../../shared/ipc';
+import type { AudioDeviceMenu, BackendEvent, BackendStatus, IpcResult, WindowApi } from '../../../shared/ipc';
 import type {
   AudioDevice,
   AudioSourceConfig,
@@ -27,6 +27,10 @@ export class BackendService {
 
   async listDevices(): Promise<AudioDevice[]> {
     return unwrap(await this.api.audio.listDevices()).devices;
+  }
+
+  showAudioDeviceMenu(menu: AudioDeviceMenu): Promise<number | null> {
+    return this.api.audio.showDeviceMenu(menu);
   }
 
   async startSession(scoreId: string, source: AudioSourceConfig, range?: Range): Promise<{ sessionId: string; range: Range }> {

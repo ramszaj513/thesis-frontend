@@ -82,7 +82,6 @@ body {
 }
 
 .button,
-.select,
 .input {
   font: inherit;
   height: 32px;
@@ -97,13 +96,11 @@ body {
   cursor: pointer;
 }
 
-.button:hover:not(:disabled),
-.select:hover:not(:disabled) {
+.button:hover:not(:disabled) {
   border-color: #b9bfca;
 }
 
 .button:disabled,
-.select:disabled,
 .input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -122,9 +119,25 @@ body {
   background: #2b3447;
 }
 
-.select {
-  padding-right: 6px;
+.device-trigger {
+  position: relative;
+  padding-right: 28px;
   max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-trigger::after {
+  position: absolute;
+  right: 12px;
+  top: 11px;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+  content: '';
 }
 
 .offset-input {

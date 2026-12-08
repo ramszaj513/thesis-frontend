@@ -1,5 +1,6 @@
 import type { BackendEvent, BackendStatus } from "../../../shared/ipc";
 import type {
+  AudioDevice,
   SessionStateChanged,
   TrackingPosition,
 } from "../../../shared/protocol";
@@ -9,6 +10,7 @@ import {
   type BackendService,
 } from "../services/BackendService";
 import {
+  isSessionActive,
   MAX_LOG_ENTRIES,
   sourceConfig,
   startBlockedReason,
@@ -134,8 +136,20 @@ export class AppController {
     this.store.update((s) => ({ source: { ...s.source, kind } }));
   }
 
-  setInputDevice(deviceId: number): void {
-    this.store.update((s) => ({ source: { ...s.source, deviceId } }));
+  async chooseInputDevice(x: number, y: number): Promise<void> {
+    const state = this.store.get();
+    if (state.source.kind !== "microphone" || state.backend.state !== "running" ||
+        this.startInFlight || isSessionActive(state)) return;
+    try {
+      const deviceId = await this.backend.showAudioDeviceMenu({
+        devices: state.devices, selectedId: state.source.deviceId, x, y,
+      });
+      if (deviceId !== null) {
+        this.store.update((s) => ({ source: { ...s.source, deviceId } }));
+      }
+    } catch (error) {
+      this.showError(`Could not open input devices: ${errorText(error)}`);
+    }
   }
 
   async chooseWavFile(): Promise<void> {
@@ -152,21 +166,30 @@ export class AppController {
   }
 
   async refreshDevices(): Promise<void> {
+    const state = this.store.get();
+    if (state.refreshingDevices || state.backend.state !== "running" ||
+        this.startInFlight || isSessionActive(state)) return;
+    this.store.update({ refreshingDevices: true });
     try {
       const devices = await this.backend.listDevices();
       this.store.update((s) => {
-        const stillThere = devices.some((d) => d.id === s.source.deviceId);
+        const selected = s.devices.find((device) => device.id === s.source.deviceId);
+        const matches = devices.filter((device) => selected && sameInputDevice(device, selected));
+        const retained = matches.find((device) => device.id === selected?.id) ?? matches[0];
         const fallback = devices.find((d) => d.isDefault) ?? devices[0];
         return {
           devices,
           source: {
             ...s.source,
-            deviceId: stillThere ? s.source.deviceId : (fallback?.id ?? null),
+            deviceId: (retained ?? fallback)?.id ?? null,
           },
         };
       });
     } catch (error) {
+      this.store.update((s) => ({ devices: [], source: { ...s.source, deviceId: null } }));
       this.showError(`Could not list audio devices: ${errorText(error)}`);
+    } finally {
+      this.store.update({ refreshingDevices: false });
     }
   }
 
@@ -383,6 +406,11 @@ export class AppController {
       ),
     }));
   }
+}
+
+function sameInputDevice(a: AudioDevice, b: AudioDevice): boolean {
+  return a.name === b.name && a.hostApi === b.hostApi && a.channels === b.channels &&
+    a.defaultSampleRate === b.defaultSampleRate;
 }
 
 function errorText(error: unknown): string {

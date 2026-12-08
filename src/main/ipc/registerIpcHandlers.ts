@@ -1,5 +1,5 @@
-import { BrowserWindow, dialog, ipcMain, type FileFilter, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
-import { IpcChannel, type IpcResult } from '../../shared/ipc';
+import { BrowserWindow, dialog, ipcMain, Menu, type FileFilter, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions } from 'electron';
+import { IpcChannel, type AudioDeviceMenu, type IpcResult } from '../../shared/ipc';
 import { BACKEND_METHODS, type BackendErrorCode, type BackendMethodName, type MethodParams } from '../../shared/protocol';
 import type { Backend } from '../backend/Backend';
 import { BackendError } from '../backend/BackendError';
@@ -21,6 +21,7 @@ export function registerIpcHandlers(backend: Backend): void {
   );
 
   ipcMain.handle(IpcChannel.BackendGetStatus, () => backend.getStatus());
+  ipcMain.handle(IpcChannel.AudioDeviceMenu, showAudioDeviceMenu);
 
   ipcMain.handle(IpcChannel.DialogOpenScore, (event) =>
     showOpenDialog(event, 'Open MusicXML score', [
@@ -34,6 +35,32 @@ export function registerIpcHandlers(backend: Backend): void {
       { name: 'All files', extensions: ['*'] },
     ]),
   );
+}
+
+function showAudioDeviceMenu(
+  event: IpcMainInvokeEvent, { devices, selectedId, x, y }: AudioDeviceMenu,
+): Promise<number | null> | null {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window) return null;
+
+  const zoom = event.sender.getZoomFactor();
+  return new Promise((resolve) => {
+    let selection: number | null = null;
+    const items: MenuItemConstructorOptions[] = devices.map((device) => ({
+      label: (device.hostApi ? `${device.name} — ${device.hostApi}` : device.name).replaceAll('&', '&&'),
+      type: 'radio',
+      checked: device.id === selectedId,
+      click: () => { selection = device.id; },
+    }));
+    if (items.length === 0) items.push({ label: 'No input devices', enabled: false });
+
+    Menu.buildFromTemplate(items).popup({
+      window,
+      x: Math.round(x * zoom),
+      y: Math.round(y * zoom),
+      callback: () => setImmediate(() => resolve(selection)),
+    });
+  });
 }
 
 async function showOpenDialog(

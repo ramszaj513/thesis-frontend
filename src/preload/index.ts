@@ -13,6 +13,7 @@ const api: WindowApi = {
   },
   audio: {
     listDevices: () => invokeBackend("audio.listDevices"),
+    showDeviceMenu: (menu) => ipcRenderer.invoke(IpcChannel.AudioDeviceMenu, menu),
   },
   session: {
     start: (params) => invokeBackend("session.start", params),

@@ -9,13 +9,12 @@ export class ToolbarView {
 
   private readonly scoreButton: HTMLButtonElement;
   private readonly sourceButtons: Record<SourceKind, HTMLButtonElement>;
-  private readonly deviceSelect: HTMLSelectElement;
+  private readonly deviceTrigger: HTMLButtonElement;
   private readonly wavGroup: HTMLElement;
   private readonly wavButton: HTMLButtonElement;
   private readonly wavOffset: HTMLInputElement;
   private readonly sessionButton: HTMLButtonElement;
   private readonly sessionLabel: HTMLSpanElement;
-  private renderedDevicesKey = '';
 
   constructor(store: Store<AppState>, controller: AppController) {
     this.scoreButton = el('button', { className: 'button file-button', onclick: () => void controller.openScore() });
@@ -24,10 +23,14 @@ export class ToolbarView {
       el('button', { className: 'segment', onclick: () => controller.setSourceKind(kind) }, label);
     this.sourceButtons = { microphone: sourceButton('microphone', 'Microphone'), wav: sourceButton('wav', 'Recording (WAV)') };
 
-    this.deviceSelect = el('select', {
-      className: 'select',
+    this.deviceTrigger = el('button', {
+      className: 'button device-trigger',
+      type: 'button',
       title: 'Input device',
-      onchange: () => controller.setInputDevice(Number(this.deviceSelect.value)),
+      ariaLabel: 'Input device',
+      ariaHasPopup: 'menu',
+      ariaExpanded: 'false',
+      onclick: () => void this.openInputDevices(controller),
     });
 
     this.wavButton = el('button', { className: 'button file-button', onclick: () => void controller.chooseWavFile() });
@@ -62,13 +65,25 @@ export class ToolbarView {
         'div',
         { className: 'group' },
         el('div', { className: 'segmented' }, this.sourceButtons.microphone, this.sourceButtons.wav),
-        this.deviceSelect,
+        this.deviceTrigger,
         this.wavGroup,
       ),
       el('div', { className: 'push-right' }, this.sessionButton),
     );
 
     store.subscribe((state) => this.render(state));
+  }
+
+  private async openInputDevices(controller: AppController): Promise<void> {
+    if (this.deviceTrigger.ariaExpanded === 'true') return;
+    this.deviceTrigger.ariaExpanded = 'true';
+    try {
+      await controller.refreshDevices();
+      const { left, bottom } = this.deviceTrigger.getBoundingClientRect();
+      await controller.chooseInputDevice(left, bottom);
+    } finally {
+      this.deviceTrigger.ariaExpanded = 'false';
+    }
   }
 
   private render(state: AppState): void {
@@ -83,11 +98,13 @@ export class ToolbarView {
       this.sourceButtons[kind].classList.toggle('selected', state.source.kind === kind);
       this.sourceButtons[kind].disabled = locked;
     }
-    setVisible(this.deviceSelect, state.source.kind === 'microphone');
+    const microphone = state.source.kind === 'microphone';
+    setVisible(this.deviceTrigger, microphone);
     setVisible(this.wavGroup, state.source.kind === 'wav');
-
-    this.renderDevices(state);
-    this.deviceSelect.disabled = locked || state.devices.length === 0;
+    this.deviceTrigger.disabled = locked || (state.refreshingDevices && this.deviceTrigger.ariaExpanded !== 'true');
+    const selected = state.devices.find((device) => device.id === state.source.deviceId);
+    setText(this.deviceTrigger, selected?.name ?? 'Choose input device');
+    this.deviceTrigger.ariaDescription = selected?.name ?? null;
 
     setText(this.wavButton, state.source.wavPath ? fileNameOf(state.source.wavPath) : 'Choose recording…');
     this.wavButton.classList.toggle('empty', !state.source.wavPath);
@@ -118,18 +135,5 @@ export class ToolbarView {
       button.disabled = blocked !== null;
       button.title = blocked ?? 'Start following your playing (Space)';
     }
-  }
-
-  private renderDevices(state: AppState): void {
-    const key = state.devices.map((d) => `${d.id}:${d.name}`).join('|');
-    if (key !== this.renderedDevicesKey) {
-      this.renderedDevicesKey = key;
-      this.deviceSelect.replaceChildren(
-        ...(state.devices.length === 0
-          ? [el('option', { value: '' }, 'No input devices')]
-          : state.devices.map((d) => el('option', { value: String(d.id) }, d.name))),
-      );
-    }
-    if (state.source.deviceId !== null) this.deviceSelect.value = String(state.source.deviceId);
   }
 }

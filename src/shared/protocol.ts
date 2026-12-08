@@ -28,6 +28,7 @@ export interface AudioDevice {
   channels: number;
   defaultSampleRate: number;
   isDefault: boolean;
+  hostApi?: string;
 }
 
 export interface TrackingPosition {

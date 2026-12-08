@@ -53,6 +53,7 @@ export interface LogEntry {
 export interface AppState {
   backend: BackendStatus;
   devices: AudioDevice[];
+  refreshingDevices: boolean;
   score: LoadedScore | null;
   scoreView: ScoreViewStatus;
   /** null = whole piece. */
@@ -73,6 +74,7 @@ export function createInitialState(): AppState {
   return {
     backend: { state: 'starting', name: '' },
     devices: [],
+    refreshingDevices: false,
     score: null,
     scoreView: 'empty',
     range: null,
@@ -110,6 +112,7 @@ export function startBlockedReason(state: AppState): string | null {
   if (!state.score) return 'Open a MusicXML score first.';
   if (state.scoreView !== 'ready') return 'The score is not ready yet.';
   if (state.session.state !== 'ready') return isSessionActive(state) ? 'A session is already running.' : 'The backend is not ready.';
+  if (state.source.kind === 'microphone' && state.refreshingDevices) return 'Refreshing input devices…';
   if (!sourceConfig(state)) return state.source.kind === 'wav' ? 'Choose a WAV file.' : 'Choose an input device.';
   return null;
 }

@@ -13,11 +13,19 @@ export const IpcChannel = {
   BackendInvoke: 'backend:invoke',
   BackendGetStatus: 'backend:get-status',
   BackendEvent: 'backend:event',
+  AudioDeviceMenu: 'audio:device-menu',
   DialogOpenScore: 'dialog:open-score',
   DialogOpenWav: 'dialog:open-wav',
   ScoreViewLayout: 'score-view:layout',
   ScoreViewPort: 'score-view:port',
 } as const;
+
+export interface AudioDeviceMenu {
+  devices: Pick<AudioDevice, 'id' | 'name' | 'hostApi'>[];
+  selectedId: number | null;
+  x: number;
+  y: number;
+}
 
 export interface ScoreViewLayout {
   x: number;
@@ -50,6 +58,7 @@ export interface WindowApi {
   };
   audio: {
     listDevices(): Promise<IpcResult<{ devices: AudioDevice[] }>>;
+    showDeviceMenu(menu: AudioDeviceMenu): Promise<number | null>;
   };
   session: {
     start(params: { scoreId: string; source: AudioSourceConfig; range?: Range }): Promise<
