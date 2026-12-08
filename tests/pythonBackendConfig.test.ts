@@ -39,6 +39,20 @@ describe('resolvePythonBackendOptions', () => {
     });
   });
 
+  it.each([
+    [undefined, []],
+    ['', []],
+    ['0', []],
+    ['false', []],
+    ['1', ['--trace-latency']],
+    [' true ', ['--trace-latency']],
+    ['results/run1.jsonl', ['--trace-latency', 'results/run1.jsonl']],
+  ])('passes latency tracing %j to the backend as %j', (value, expected) => {
+    const options = resolvePythonBackendOptions(validEnv({ SCORE_FOLLOWER_TRACE_LATENCY: value }), appDir);
+
+    expect(options.args).toEqual(['-m', 'score_follower', '--log-level', 'info', ...expected]);
+  });
+
   it('resolves a Python path relative to the app folder', () => {
     mkdirSync(join(appDir, 'venv'));
     writeFileSync(join(appDir, 'venv', 'python'), '');

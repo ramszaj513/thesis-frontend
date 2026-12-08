@@ -36,10 +36,20 @@ export function resolvePythonBackendOptions(
   return {
     pythonPath,
     backendDir,
-    args: ['-m', 'score_follower', '--log-level', read('SCORE_FOLLOWER_LOG_LEVEL')],
+    args: [
+      '-m', 'score_follower', '--log-level', read('SCORE_FOLLOWER_LOG_LEVEL'),
+      ...traceLatencyArgs(env['SCORE_FOLLOWER_TRACE_LATENCY']),
+    ],
     helloTimeoutMs: readPositiveInt('SCORE_FOLLOWER_HELLO_TIMEOUT_MS', read('SCORE_FOLLOWER_HELLO_TIMEOUT_MS')),
     shutdownTimeoutMs: readPositiveInt('SCORE_FOLLOWER_SHUTDOWN_TIMEOUT_MS', read('SCORE_FOLLOWER_SHUTDOWN_TIMEOUT_MS')),
   };
+}
+
+function traceLatencyArgs(value: string | undefined): string[] {
+  const trimmed = value?.trim() ?? '';
+  if (trimmed === '' || /^(0|false)$/i.test(trimmed)) return [];
+  if (/^(1|true)$/i.test(trimmed)) return ['--trace-latency'];
+  return ['--trace-latency', trimmed];
 }
 
 function resolveExecutable(baseDir: string, value: string): string {
