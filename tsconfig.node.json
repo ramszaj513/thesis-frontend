@@ -20,9 +20,6 @@
     "electron.vite.config.ts",
     "src/main/**/*",
     "src/preload/**/*",
-    "src/shared/**/*",
-    "tests/**/*",
-    // AppState has no DOM code; it is listed here because tests/AppState.test.ts imports it.
-    "src/renderer/src/state/AppState.ts"
+    "src/shared/**/*"
   ]
 }
